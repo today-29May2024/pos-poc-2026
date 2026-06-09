@@ -1,0 +1,33 @@
+/* Global Stylesheet Reset & Setup */
+html, body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  background-color: #0c0c14;
+  color: #e2e2e9;
+  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  overflow: hidden;
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+/* Custom Scrollbar for modern webkit engines */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: #0e0e16;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #252538;
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #6366f1;
+}

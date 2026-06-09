@@ -1,0 +1,21 @@
+
+--- PRINT JOB AT 2026-06-09 15:19:01 ---
+==========================================
+                 F&B POS                  
+             SIMULATED TICKET             
+==========================================
+Table Number:   4                   
+Order ID:       2                   
+Timestamp:      2026-06-09 15:19:01 
+Payment Method: Cash                
+------------------------------------------
+Qty & Item                       Subtotal
+1x Item #3                  $      7.50
+  + Side: Extra Cheese (+$1.50)
+1x Item #3                  $      6.00
+  - Exclude: Pickles
+------------------------------------------
+TOTAL AMOUNT                 $     13.50
+==========================================
+        Thank you for dining with us!      
+==========================================

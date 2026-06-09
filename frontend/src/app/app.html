@@ -1,0 +1,405 @@
+<div class="pos-app">
+  <!-- Top Bar / Header -->
+  <header class="header">
+    <div class="header-logo">
+      <span class="logo-icon">▲</span>
+      <h1>Antigravity POS</h1>
+      <span class="logo-badge">PoC v1.0</span>
+    </div>
+
+    <!-- 86 Alert Ticker Banner -->
+    <div class="ticker-container" *ngIf="posService.eightySixedItems().length > 0">
+      <div class="ticker-label">🚨 86 ALERT:</div>
+      <div class="ticker-text">
+        <span class="ticker-item" *ngFor="let item of posService.eightySixedItems()">
+          "{{ item.name }}" is OUT OF STOCK!
+        </span>
+      </div>
+    </div>
+
+    <div class="header-status">
+      <!-- WebSocket Connectivity Badge -->
+      <div class="status-badge" [ngClass]="posService.wsConnected() ? 'connected' : 'disconnected'">
+        <span class="status-pulse"></span>
+        {{ posService.wsConnected() ? 'Live Sync Active' : 'Offline - Reconnecting' }}
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Container -->
+  <div class="main-layout">
+    <!-- Sidebar Navigation -->
+    <aside class="sidebar">
+      <nav class="nav-menu">
+        <button class="nav-btn" [class.active]="activeView() === 'tables'" (click)="setView('tables')">
+          <span class="nav-icon">🪑</span> Table Layout
+        </button>
+        <button class="nav-btn" [class.active]="activeView() === 'quickOrder'" (click)="setView('quickOrder')">
+          <span class="nav-icon">⚡</span> Quick Tap Speed
+        </button>
+        <button class="nav-btn" [class.active]="activeView() === 'printHub'" (click)="setView('printHub')">
+          <span class="nav-icon">🖨️</span> Simulated Print Hub
+          <span class="print-count-badge" *ngIf="posService.printQueue().length > 0">
+            {{ posService.printQueue().length }}
+          </span>
+        </button>
+      </nav>
+
+      <!-- Logged Alerts Box -->
+      <div class="alerts-log">
+        <div class="alerts-header">
+          <h3>Activity Feed</h3>
+          <button (click)="posService.clearAlerts()" class="clear-btn" *ngIf="posService.alerts().length > 0">Clear</button>
+        </div>
+        <div class="alerts-list">
+          <div *ngIf="posService.alerts().length === 0" class="empty-alerts">
+            No recent notifications.
+          </div>
+          <div class="alert-item" *ngFor="let alert of posService.alerts()" [ngClass]="alert.type">
+            <span class="alert-time">{{ alert.timestamp | date:'HH:mm:ss' }}</span>
+            <p class="alert-msg">{{ alert.message }}</p>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Content Area -->
+    <main class="content-area">
+      
+      <!-- VIEW: TABLE LAYOUT -->
+      <div class="view-container" *ngIf="activeView() === 'tables'">
+        <div class="tables-view">
+          
+          <!-- Tables Grid -->
+          <div class="tables-grid-section">
+            <h2 class="section-title">Table Management</h2>
+            <div class="tables-grid">
+              <div 
+                *ngFor="let table of posService.tables()" 
+                class="table-card" 
+                [ngClass]="[table.status.toLowerCase().replace(' ', '-'), selectedTableId() === table.id ? 'selected' : '']"
+                (click)="selectTable(table.id)"
+              >
+                <div class="table-header">
+                  <span class="table-number">Table {{ table.number }}</span>
+                  <span class="table-status-badge">{{ table.status }}</span>
+                </div>
+                <div class="table-body">
+                  <div class="table-icon">🪑</div>
+                  <div class="table-order-info" *ngIf="table.current_order_id">
+                    <span class="order-id">Order #{{ table.current_order_id }}</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Table Order Details / Action Pane (Right Panel) -->
+          <div class="table-detail-section">
+            <div *ngIf="!selectedTable()" class="no-selection-state">
+              <div class="no-sel-icon">👈</div>
+              <h3>No Table Selected</h3>
+              <p>Select a table from the layout grid to inspect active orders, place items, or trigger thermal receipt simulation.</p>
+            </div>
+
+            <div *ngIf="selectedTable()" class="detail-card">
+              <!-- Selected Table Header -->
+              <div class="detail-header" [ngClass]="selectedTable()?.status?.toLowerCase()?.replace(' ', '-')">
+                <h2>Table {{ selectedTable()?.number }} Details</h2>
+                <span class="status-badge-large">{{ selectedTable()?.status }}</span>
+              </div>
+
+              <!-- State Machine Controls -->
+              <div class="state-controls">
+                <span class="control-label">Quick Actions:</span>
+                <div class="control-buttons">
+                  <button 
+                    *ngIf="selectedTable()?.status === 'Dirty'" 
+                    class="btn btn-success" 
+                    (click)="updateStatus(selectedTable()!.id, 'Available')"
+                  >
+                    ✨ Clean & Reset to Available
+                  </button>
+                  <button 
+                    *ngIf="selectedTable()?.status === 'Ordered'" 
+                    class="btn btn-warning" 
+                    (click)="updateStatus(selectedTable()!.id, 'Dirty')"
+                  >
+                    ⚠️ Void & Mark Dirty
+                  </button>
+                  <button 
+                    *ngIf="selectedTable()?.status === 'Check Printed'" 
+                    class="btn btn-success" 
+                    (click)="updateStatus(selectedTable()!.id, 'Dirty')"
+                  >
+                    💵 Mark Paid & Mark Dirty
+                  </button>
+                  <button 
+                    *ngIf="selectedTable()?.status !== 'Available' && selectedTable()?.status !== 'Dirty'" 
+                    class="btn btn-danger" 
+                    (click)="updateStatus(selectedTable()!.id, 'Available')"
+                  >
+                    ❌ Force Reset Table
+                  </button>
+                </div>
+              </div>
+
+              <!-- Active Order Items -->
+              <div class="active-order-block" *ngIf="selectedTable()?.status === 'Ordered' || selectedTable()?.status === 'Check Printed'">
+                <h3>Active Order Items (Order #{{ activeOrder()?.id }})</h3>
+                
+                <div *ngIf="!activeOrder()" class="order-loading">
+                  Loading order details...
+                </div>
+
+                <div *ngIf="activeOrder()">
+                  <div class="order-items-table">
+                    <div class="table-row header">
+                      <div class="col-name">Item</div>
+                      <div class="col-qty">Qty</div>
+                      <div class="col-price">Subtotal</div>
+                    </div>
+                    <div class="table-row" *ngFor="let item of activeOrder()?.items">
+                      <div class="col-name">
+                        <div class="item-main-name">{{ item.menu_item?.name }}</div>
+                        <!-- Modifiers Display -->
+                        <div class="item-mods" *ngIf="item.modifiers">
+                          <span class="mod-side" *ngFor="let side of item.modifiers.sides">
+                            + {{ side.name }} (+{{ side.extra_price | currency }})
+                          </span>
+                          <span class="mod-excl" *ngFor="let excl of item.modifiers.exclusions">
+                            - No {{ excl }}
+                          </span>
+                          <span class="mod-note" *ngIf="item.modifiers.custom_instructions">
+                            * "{{ item.modifiers.custom_instructions }}"
+                          </span>
+                        </div>
+                      </div>
+                      <div class="col-qty">{{ item.quantity }}</div>
+                      <div class="col-price">{{ item.subtotal | currency }}</div>
+                    </div>
+                  </div>
+
+                  <div class="order-summary">
+                    <div class="total-row">
+                      <span>Total Amount:</span>
+                      <span class="total-value">{{ activeOrder()?.total_amount | currency }}</span>
+                    </div>
+
+                    <!-- Receipt Printing Action -->
+                    <div class="print-trigger-box">
+                      <div class="payment-selector">
+                        <label for="payment">Payment:</label>
+                        <select id="payment" [value]="paymentMethod()" (change)="paymentMethod.set($any($event.target).value)">
+                          <option value="Cash">Cash</option>
+                          <option value="Visa/MC">Visa / MasterCard</option>
+                          <option value="Amex">Amex</option>
+                          <option value="MobilePay">Mobile Pay (Apple/Google)</option>
+                        </select>
+                      </div>
+                      <button class="btn btn-primary btn-print" (click)="triggerPrint()">
+                        🖨️ {{ selectedTable()?.status === 'Check Printed' ? 'Reprint Receipt' : 'Print & Present Bill' }}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Create/Add Order Section -->
+              <div class="order-creation-block">
+                <h3>Draft New Order / Add Items</h3>
+
+                <!-- Menu Item Selection -->
+                <div class="draft-row">
+                  <label>Select Item:</label>
+                  <select [value]="selectedMenuItemId()" (change)="selectedMenuItemId.set($any($event.target).value)">
+                    <option value="">-- Choose Menu Item --</option>
+                    <option 
+                      *ngFor="let item of posService.menuItems()" 
+                      [value]="item.id"
+                      [disabled]="item.stock_count <= 0"
+                    >
+                      {{ item.name }} ({{ item.base_price | currency }}) - Stock: {{ item.stock_count }} {{ item.stock_count <= 0 ? ' [86ed]' : '' }}
+                    </option>
+                  </select>
+                </div>
+
+                <!-- Modifiers Setup (Visible only when an item is selected) -->
+                <div class="modifiers-setup" *ngIf="selectedMenuItemId()">
+                  <!-- Quantity -->
+                  <div class="draft-row">
+                    <label>Quantity:</label>
+                    <input type="number" min="1" max="10" [value]="draftQuantity()" (input)="draftQuantity.set(+$any($event.target).value)">
+                  </div>
+
+                  <!-- Custom Sides -->
+                  <div class="modifier-group">
+                    <span class="group-title">Sides & Add-ons:</span>
+                    <div class="modifier-options">
+                      <label *ngFor="let side of modifierSides" class="checkbox-label">
+                        <input 
+                          type="checkbox" 
+                          [checked]="selectedSides()[side.name] || false"
+                          (change)="toggleSide(side.name)"
+                        >
+                        {{ side.name }} (+{{ side.extra_price | currency }})
+                      </label>
+                    </div>
+                  </div>
+
+                  <!-- Exclusions -->
+                  <div class="modifier-group">
+                    <span class="group-title">Exclusions:</span>
+                    <div class="modifier-options">
+                      <label *ngFor="let excl of exclusions" class="checkbox-label">
+                        <input 
+                          type="checkbox"
+                          [checked]="selectedExclusions()[excl] || false"
+                          (change)="toggleExclusion(excl)"
+                        >
+                        No {{ excl }}
+                      </label>
+                    </div>
+                  </div>
+
+                  <!-- Custom Instruction Notes -->
+                  <div class="draft-row">
+                    <label>Special Notes:</label>
+                    <input 
+                      type="text" 
+                      placeholder="e.g. Medium rare, sauce on side..." 
+                      [value]="customNote()"
+                      (input)="customNote.set($any($event.target).value)"
+                    >
+                  </div>
+
+                  <button class="btn btn-secondary" (click)="addMenuItemToDraft()">
+                    ➕ Add to Draft
+                  </button>
+                </div>
+
+                <!-- Current Draft list -->
+                <div class="draft-list-box" *ngIf="draftItems().length > 0">
+                  <h4>Items to Send (Draft)</h4>
+                  <div class="draft-items">
+                    <div class="draft-item-row" *ngFor="let item of draftItems(); let idx = index">
+                      <div class="draft-item-info">
+                        <span class="qty">{{ item.quantity }}x</span>
+                        <strong class="name">{{ item.name }}</strong>
+                        <span class="price">{{ item.subtotal | currency }}</span>
+                        <!-- Modifiers sublist -->
+                        <div class="draft-item-mods" *ngIf="item.modifiers">
+                          <span class="mod" *ngFor="let s of item.modifiers.sides">+{{ s.name }}</span>
+                          <span class="mod" *ngFor="let e of item.modifiers.exclusions">-No {{ e }}</span>
+                          <span class="mod note" *ngIf="item.modifiers.custom_instructions">"{{ item.modifiers.custom_instructions }}"</span>
+                        </div>
+                      </div>
+                      <button class="remove-btn" (click)="removeDraftItem(idx)">✕</button>
+                    </div>
+                  </div>
+
+                  <div class="draft-actions">
+                    <div class="draft-total">
+                      <span>Draft Total:</span>
+                      <strong>{{ getDraftTotal() | currency }}</strong>
+                    </div>
+                    <div class="draft-buttons">
+                      <button class="btn btn-warning" (click)="clearDraft()">Cancel</button>
+                      <button class="btn btn-success" (click)="submitOrder()">🚀 Send Order to Kitchen</button>
+                    </div>
+                  </div>
+                </div>
+
+              </div>
+
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- VIEW: QUICK TAP SPEED SCREEN -->
+      <div class="view-container" *ngIf="activeView() === 'quickOrder'">
+        <div class="quick-order-screen">
+          <div class="quick-order-header">
+            <h2>⚡ Quick Tap Speed Screen (Atomic Stock Countdowns)</h2>
+            <div class="target-table-selector">
+              <label for="target-table">Target Table:</label>
+              <select id="target-table" [value]="quickOrderTableId()" (change)="quickOrderTableId.set(+$any($event.target).value)">
+                <option *ngFor="let t of posService.tables()" [value]="t.id">
+                  Table {{ t.number }} (Status: {{ t.status }})
+                </option>
+              </select>
+            </div>
+          </div>
+
+          <p class="quick-order-hint">
+            Tapping an active menu item below will <strong>atomically decrement</strong> its stock by 1, append it to the selected table's active order, and broadcast real-time state changes. When stock hits 0, it is 86'ed globally.
+          </p>
+
+          <div class="menu-categories-grid">
+            <div class="menu-category-section">
+              <div class="menu-items-grid">
+                <div 
+                  *ngFor="let item of posService.menuItems()" 
+                  class="menu-item-card" 
+                  [class.out-of-stock]="item.stock_count <= 0"
+                  (click)="handleQuickTap(item)"
+                >
+                  <div class="menu-item-cat-badge">{{ item.category }}</div>
+                  <div class="menu-item-name">{{ item.name }}</div>
+                  <div class="menu-item-price">{{ item.base_price | currency }}</div>
+                  
+                  <div class="menu-item-stock-status">
+                    <span 
+                      class="stock-badge"
+                      [ngClass]="{
+                        'in-stock': item.stock_count > 5,
+                        'low-stock': item.stock_count > 0 && item.stock_count <= 5,
+                        'no-stock': item.stock_count <= 0
+                      }"
+                    >
+                      {{ item.stock_count > 0 ? 'Stock: ' + item.stock_count : '86 OUT OF STOCK' }}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- VIEW: SIMULATED PRINT HUB -->
+      <div class="view-container" *ngIf="activeView() === 'printHub'">
+        <div class="print-hub-screen">
+          <div class="print-hub-header">
+            <h2>🖨️ Simulated Thermal Receipt Hub</h2>
+            <p>Because web browsers cannot trigger physical silent printing, this hub displays receipt payloads pushed to the mock thermal print queue (`POST /api/print`). They are also logged on the backend.</p>
+          </div>
+
+          <div class="print-queue-grid">
+            <div class="no-prints" *ngIf="posService.printQueue().length === 0">
+              <div class="printer-icon">🖨️💤</div>
+              <h3>Print Queue is Empty</h3>
+              <p>Place an order on the Table Layout tab and click <strong>"Print & Present Bill"</strong> to generate a simulated receipt ticket.</p>
+            </div>
+
+            <div *ngFor="let job of posService.printQueue()" class="receipt-ticket-wrapper">
+              <div class="receipt-ticket-paper">
+                <div class="receipt-tear-line"></div>
+                <div class="receipt-ticket-content">
+                  <pre>{{ job.receipt_text }}</pre>
+                </div>
+                <div class="receipt-tear-line-bottom"></div>
+              </div>
+              <div class="receipt-meta">
+                <span>Dispatched: {{ job.timestamp }}</span>
+                <span>Payment: <strong>{{ job.payment_method }}</strong></span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </main>
+  </div>
+</div>
